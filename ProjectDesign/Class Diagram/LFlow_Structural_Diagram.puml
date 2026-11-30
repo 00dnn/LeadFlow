@@ -1,188 +1,258 @@
 @startuml LFlow_Structural_Diagram
+top to bottom direction
 skinparam classAttributeIconSize 0
-skinparam monochrome false
-skinparam shadowing true
+skinparam shadowing false
 skinparam roundcorner 8
+skinparam packageStyle rectangle
+skinparam packageTitleAlignment left
+skinparam nodesep 24
+skinparam ranksep 34
+skinparam classFontSize 12
+skinparam classAttributeFontSize 11
 skinparam class {
   BackgroundColor White
   ArrowColor #2563EB
   BorderColor #3B82F6
 }
 
-enum LeadStatus <<Enumeration>> {
-  PENDING
-  CONTACTED
-  INTERESTED
-  FOLLOW_UP_REQUIRED
-  NO_ANSWER
-  WON
-  LOST
+hide empty members
+
+package "Presentation Layer (Controllers & Observers)" #F8FAFC {
+  abstract class Observer <<Observer>> {
+    + {abstract} update(event: String, data: Any): void
+  }
+
+  class AppController {
+    - leadService: ILeadService
+    - userService: UserService
+    - dashboardController: DashboardController
+    - modalController: ModalController
+    + init(): void
+    + update(event, data): void
+  }
+
+  class ToastObserver {
+    - containerEl: HTMLElement
+    + show(msg: String, type: String): void
+    + update(event, data): void
+  }
+
+  class DashboardController {
+    - leadService: ILeadService
+    - userService: UserService
+    - searchTerm: String
+    - statusFilter: String
+    + render(): void
+    + getFilteredLeads(): Lead[]
+    + update(event, data): void
+  }
+
+  class ModalController {
+    - leadService: ILeadService
+    - userService: UserService
+    - currentLeadId: String
+    + openCreateModal(): void
+    + openLeadDetails(id: String): void
+    + update(event, data): void
+  }
 }
 
-class User {
-  + id: String
-  + name: String
-  + role: String
-  + email: String
-  + avatar: String
-  + isSetter(): Boolean
-  + isCloser(): Boolean
+package "Service Layer (Protection Proxy & Observer Bus)" #F0FDF4 {
+  class EventEmitter <<Subject>> {
+    - observers: Observer[]
+    + addObserver(o: Observer): void
+    + removeObserver(o: Observer): void
+    + notifyObservers(event, data): void
+  }
+
+  abstract class ILeadService <<Subject>> {
+    + {abstract} createAppointment(data, setter): Lead
+    + {abstract} updateLeadOutcome(id, status, note, closer): Lead
+    + {abstract} getLeadsForCloser(closerId): Lead[]
+    + {abstract} getLeadsBySetter(setterId): Lead[]
+    + {abstract} getLeadById(id): Lead
+    + {abstract} getAllLeads(): Lead[]
+    + {abstract} getStatistics(user): Object
+    + {abstract} resetToSeedData(seedLeads): void
+  }
+
+  class LeadService <<RealSubject>> {
+    - repository: ILeadRepository
+    - eventEmitter: EventEmitter
+    + createAppointment(data, setter): Lead
+    + updateLeadOutcome(id, status, note, closer): Lead
+    + getStatistics(user): Object
+    + resetToSeedData(seedLeads): void
+  }
+
+  class LeadServiceProxy <<Protection Proxy>> {
+    - realService: ILeadService
+    - userService: UserService
+    + createAppointment(data, setter): Lead
+    + updateLeadOutcome(id, status, note, closer): Lead
+    .. delegates reads & reset ..
+  }
+
+  class UserService {
+    - demoUsers: User[]
+    - activeUser: User
+    - eventEmitter: EventEmitter
+    + getAllUsers(): User[]
+    + getClosers(): User[]
+    + getUserById(id: String): User
+    + getActiveUser(): User
+    + setActiveUser(userId: String): User
+  }
 }
 
-class HistoryEntry {
-  + id: String
-  + timestamp: String
-  + userId: String
-  + userName: String
-  + userRole: String
-  + fromStatus: String
-  + toStatus: String
-  + note: String
-  + actionType: String
-  + toJSON(): Object
+package "Repository Layer (Factory Method & DIP)" #FFFBEB {
+  abstract class RepositoryCreator <<Creator>> {
+    + {abstract} createRepository(): ILeadRepository
+    + initializeRepository(seed: Lead[]): ILeadRepository
+  }
+
+  class LocalStorageRepositoryCreator <<ConcreteCreator>> {
+    - storageKey: String
+    + createRepository(): ILeadRepository
+  }
+
+  class InMemoryRepositoryCreator <<ConcreteCreator>> {
+    + createRepository(): ILeadRepository
+  }
+
+  abstract class ILeadRepository <<Product>> {
+    + {abstract} save(lead: Lead): void
+    + {abstract} update(lead: Lead): void
+    + {abstract} getAll(): Lead[]
+    + {abstract} getById(id: String): Lead
+    + {abstract} getByCloserId(id: String): Lead[]
+    + {abstract} getBySetterId(id: String): Lead[]
+    + {abstract} clearAll(): void
+    + {abstract} saveAll(leads: Lead[]): void
+  }
+
+  class LocalStorageLeadRepository <<ConcreteProduct>> {
+    - storageKey: String
+    - storage: Storage
+  }
+
+  class InMemoryLeadRepository <<ConcreteProduct>> {
+    - _items: Object[]
+  }
 }
 
-class Lead {
-  + id: String
-  + customerName: String
-  + phoneNumber: String
-  + email: String
-  + serviceInterest: String
-  + appointmentDate: String
-  + appointmentTime: String
-  + setterId: String
-  + closerId: String
-  + status: LeadStatus
-  + notes: List<String>
-  + history: List<HistoryEntry>
-  + createdAt: String
-  + updatedAt: String
-  + addNote(note: String, user: User): void
-  + updateStatus(newStatus: LeadStatus, note: String, user: User): void
-  + toJSON(): Object
+package "Domain Model Layer (Builder & Entities)" #FAF5FF {
+  class LeadBuilder <<Builder>> {
+    - customerName: String
+    - phoneNumber: String
+    - setterId: String
+    - closerId: String
+    + setEmail(email): LeadBuilder
+    + setServiceInterest(interest): LeadBuilder
+    + setAppointment(date, time): LeadBuilder
+    + setInitialNote(note, setter): LeadBuilder
+    + build(): Lead
+  }
+
+  class Lead <<Aggregate Root>> {
+    + id: String
+    + customerName: String
+    + phoneNumber: String
+    + email: String
+    + serviceInterest: String
+    + appointmentDate: String
+    + appointmentTime: String
+    + setterId: String
+    + closerId: String
+    + status: LeadStatus
+    + notes: String[]
+    + history: HistoryEntry[]
+    + addNote(note, user): void
+    + updateStatus(status, note, user): void
+    + toJSON(): Object
+  }
+
+  class HistoryEntry <<Immutable>> {
+    + id: String
+    + timestamp: String
+    + userId: String
+    + userName: String
+    + userRole: String
+    + fromStatus: LeadStatus
+    + toStatus: LeadStatus
+    + note: String
+    + actionType: String
+    + toJSON(): Object
+  }
+
+  enum LeadStatus <<Enumeration>> {
+    PENDING
+    CONTACTED
+    INTERESTED
+    FOLLOW_UP_REQUIRED
+    NO_ANSWER
+    WON
+    LOST
+  }
+
+  class User {
+    + id: String
+    + name: String
+    + role: String
+    + email: String
+    + avatar: String
+    + isSetter(): Boolean
+    + isCloser(): Boolean
+  }
 }
 
-interface ILeadRepository <<Interface>> {
-  + save(lead: Lead): void
-  + update(lead: Lead): void
-  + getAll(): List<Lead>
-  + getById(id: String): Lead
-  + getByCloserId(closerId: String): List<Lead>
-  + getBySetterId(setterId: String): List<Lead>
-  + clearAll(): void
-  + saveAll(leads: List<Lead>): void
-}
+' 1. Presentation Layer (Observer + ToastObserver on left; Controllers on center-right)
+Observer <|-down- ToastObserver
+Observer <|-down- AppController
+Observer <|-down- DashboardController
+Observer <|-down- ModalController
 
-class LocalStorageLeadRepository {
-  - storageKey: String
-  - _mapToDomain(rawJson: Object): Lead
-  - _readRaw(): List<Object>
-  - _writeRaw(items: List<Object>): void
-  + save(lead: Lead): void
-  + update(lead: Lead): void
-  + getAll(): List<Lead>
-  + getById(id: String): Lead
-  + getByCloserId(closerId: String): List<Lead>
-  + getBySetterId(setterId: String): List<Lead>
-  + clearAll(): void
-  + saveAll(leads: List<Lead>): void
-}
+Observer -[hidden]right-> AppController
+ToastObserver -[hidden]right-> DashboardController
+AppController -down-> DashboardController
+AppController -down-> ModalController
 
-class EventEmitter <<Observer>> {
-  - events: Map<String, Set<Function>>
-  + on(event: String, listener: Function): Function
-  + off(event: String, listener: Function): void
-  + emit(event: String, data: Any): void
-  + clear(): void
-}
+DashboardController -down-> ILeadService
+AppController -down-> ILeadService
+ModalController -down-> ILeadService
 
-class UserService {
-  - demoUsers: List<User>
-  - activeUser: User
-  - eventEmitter: EventEmitter
-  + getAllUsers(): List<User>
-  + getClosers(): List<User>
-  + getSetters(): List<User>
-  + getUserById(id: String): User
-  + getActiveUser(): User
-  + setActiveUser(userId: String): User
-}
+' 2. Service Layer (Rank 1: EventEmitter | ILeadService | UserService; Rank 2: LeadService | LeadServiceProxy)
+EventEmitter "1" o-up-> "0..*" Observer : notifies
+EventEmitter -[hidden]right-> ILeadService
+ILeadService -[hidden]right-> UserService
 
-class LeadService {
-  - repository: ILeadRepository
-  - userService: UserService
-  - eventEmitter: EventEmitter
-  + createAppointment(data: Object, setter: User): Lead
-  + updateLeadOutcome(leadId: String, newStatus: LeadStatus, note: String, closer: User): Lead
-  + getLeadsForCloser(closerId: String): List<Lead>
-  + getLeadsBySetter(setterId: String): List<Lead>
-  + getLeadById(id: String): Lead
-  + getAllLeads(): List<Lead>
-  + getStatistics(user: User): Object
-  + validateAppointmentData(data: Object): Object
-  + initSeedDataIfEmpty(seedItems: List<Object>): void
-  + resetToSeedData(seedItems: List<Object>): void
-}
+ILeadService <|-down- LeadService
+ILeadService <|-down- LeadServiceProxy
+LeadService -[hidden]right-> LeadServiceProxy
+LeadServiceProxy o-left-> LeadService : wraps
+LeadService -up-> EventEmitter : emits
+LeadServiceProxy -up-> UserService : verifies role
 
-class AppController {
-  - leadService: LeadService
-  - userService: UserService
-  - dashboardController: DashboardController
-  - modalController: ModalController
-  - eventEmitter: EventEmitter
-  + init(): void
-  + renderUserSwitcherOptions(): void
-  + renderHeaderUserInfo(): void
-}
+' 3. Service -> Repository & Domain
+LeadService -down-> ILeadRepository : DIP
+LeadService .down.> LeadBuilder : uses
 
-class DashboardController {
-  - leadService: LeadService
-  - userService: UserService
-  - eventEmitter: EventEmitter
-  - searchTerm: String
-  - statusFilter: String
-  + render(): void
-  + renderRoleBanner(): void
-  + renderStats(): void
-  + renderTable(): void
-  + resetFilters(): void
-  + getFilteredLeads(): List<Lead>
-}
+' 4. Repository Layer (Factory Method)
+RepositoryCreator .right.> ILeadRepository : <<creates>>
+RepositoryCreator <|-down- LocalStorageRepositoryCreator
+RepositoryCreator <|-down- InMemoryRepositoryCreator
+ILeadRepository <|-down- LocalStorageLeadRepository
+ILeadRepository <|-down- InMemoryLeadRepository
 
-class ModalController {
-  - leadService: LeadService
-  - userService: UserService
-  - eventEmitter: EventEmitter
-  + openCreateModal(): void
-  + closeCreateModal(): void
-  + openLeadDetails(leadId: String): void
-  + closeDetailsModal(): void
-  + refreshCurrentDetails(): void
-  + populateCloserOptions(): void
-}
+' Keep Domain Model Layer strictly below Repository Layer
+LocalStorageLeadRepository -[hidden]down-> Lead
 
-' Relationships & Realizations
-ILeadRepository <|.. LocalStorageLeadRepository : <<Realizes>>
-LeadService "1" --> "1" ILeadRepository : <<Dependency Inversion>>
-LeadService "1" --> "1" UserService : <<Uses>>
-LeadService "1" --> "1" EventEmitter : <<Publishes Events>>
-LeadService "1" ..> "0..*" Lead : <<Creates & Returns>>
-LocalStorageLeadRepository "1" ..> "0..*" Lead : <<Instantiates / Persists>>
-
-UserService "1" --> "0..*" User : <<Manages>>
-Lead "1" *-- "0..*" HistoryEntry : <<Maintains Audit Trail>>
-Lead "0..*" -right-> "1" LeadStatus : <<Has>>
-Lead "0..*" --> "1" User : setter
-Lead "0..*" --> "1" User : closer
-
-AppController "1" --> "1" LeadService : <<Controls>>
-AppController "1" --> "1" UserService : <<Controls>>
-AppController "1" --> "1" DashboardController : <<Coordinates>>
-AppController "1" --> "1" ModalController : <<Coordinates>>
-DashboardController "1" --> "1" LeadService : <<Reads & Filters>>
-DashboardController "1" --> "1" UserService : <<Uses>>
-DashboardController "1" --> "1" EventEmitter : <<Subscribes>>
-ModalController "1" --> "1" LeadService : <<Mutates & Updates>>
-ModalController "1" --> "1" UserService : <<Uses>>
+' 5. Domain Model Layer (Lead at center, LeadBuilder right of Lead, HistoryEntry & LeadStatus below Lead)
+ILeadRepository .down.> Lead : persists
+Lead <.right. LeadBuilder : <<builds>>
+Lead "1" *-down- "1..*" HistoryEntry : audit trail
+Lead -down-> LeadStatus : status
+LeadBuilder -[hidden]right-> User
+UserService "1" -down-> "0..*" User : manages
 
 @enduml
