@@ -1,10 +1,14 @@
 @startuml LFlow_Seq_2_Closer_Outcome
 autonumber
 skinparam monochrome false
-skinparam shadowing true
+skinparam shadowing false
 skinparam roundcorner 8
-skinparam BoxPadding 10
-skinparam ParticipantPadding 10
+skinparam BoxPadding 8
+<style>
+participant {
+  Padding 6
+}
+</style>
 
 skinparam sequence {
   ArrowColor #EA580C
@@ -16,110 +20,104 @@ skinparam sequence {
   ParticipantFontStyle bold
 }
 
-title Scenario 2: Closer Consultation, Status Advancement & Audit Recording (Closer Workflow)
+title Scenario 2: Closer Protection Proxy Gate, Outcome Transition & Audit Recording
 
 actor "Assigned Closer\n(Alex Rivera)" as Closer #FEF3C7
 
-box "Presentation Layer (MVC View & Controllers)" #F8FAFC
+box "Presentation Layer (Controllers & Observers)" #F8FAFC
   participant "Web UI\n(index.html)" as UI
   participant "ModalController" as ModalCtrl
   participant "DashboardController" as DashCtrl
+  participant "ToastObserver" as ToastObs
 end box
 
-box "Business Logic & Service Layer" #F0FDF4
+box "Service Layer (Proxy, Business Logic & Observer Bus)" #F0FDF4
   participant "UserService" as UserSvc
-  participant "LeadService" as Service
-  participant "EventEmitter\n(Observer Bus)" as EventBus
+  participant "LeadServiceProxy\n(ILeadService)" as Proxy
+  participant "LeadService\n(RealSubject)" as Service
+  participant "EventEmitter\n(Subject)" as EventBus
 end box
 
-box "Domain / Model Layer" #FAF5FF
-  participant "Lead\n(Domain Entity)" as LeadEntity
-  participant "HistoryEntry\n(Audit Record)" as HistoryRecord
+box "Domain Model Layer" #FAF5FF
+  participant "Lead\n(Aggregate Root)" as LeadEntity
+  participant "HistoryEntry\n(Object.freeze)" as HistoryRecord
 end box
 
-box "Data Persistence Layer" #FFFBEB
+box "Repository Layer" #FFFBEB
   participant "LocalStorageLeadRepository\n(ILeadRepository)" as Repo
-  database "Browser\nlocalStorage" as LocalStorage
 end box
 
-== 2. Assigned Closer Conducts Consultation & Records Outcome ==
-
-Closer -> UI : Switches account to Alex Rivera;\nClicks "View Details" on assigned lead
+Closer -> UI : Clicks "View Details" on assigned lead
 activate UI
 UI -> ModalCtrl : openLeadDetails(leadId)
 activate ModalCtrl
-
-ModalCtrl -> Service : getLeadById(leadId)
+ModalCtrl -> Proxy : getLeadById(leadId)
+activate Proxy
+Proxy -> Service : getLeadById(leadId)
 activate Service
 Service -> Repo : getById(leadId)
 activate Repo
 Repo --> Service : lead
 deactivate Repo
-Service --> ModalCtrl : lead
+Service --> Proxy : lead
 deactivate Service
-
-ModalCtrl --> UI : Renders Customer Meta, Audit Timeline, and Closer Update Form
+Proxy --> ModalCtrl : lead
+deactivate Proxy
+ModalCtrl --> UI : Renders details, timeline & Closer Outcome Form
 deactivate ModalCtrl
-UI --> Closer : Shows editable Outcome Form (status options & notes textarea)
 deactivate UI
 
-Closer -> UI : Selects newStatus="WON", inputs outcome notes,\nClicks "Save Status Update"
+Closer -> UI : Selects status="WON", enters notes, clicks "Save Status Update"
 activate UI
-UI -> ModalCtrl : _handleCloserUpdateSubmit(event, leadId)
+UI -> ModalCtrl : _handleCloserUpdateSubmit(event)
 activate ModalCtrl
 
 ModalCtrl -> UserSvc : getActiveUser()
 activate UserSvc
-UserSvc --> ModalCtrl : closerUser (role: "closer")
+UserSvc --> ModalCtrl : closer (role: "closer")
 deactivate UserSvc
 
-ModalCtrl -> Service : updateLeadOutcome(leadId, newStatus="WON", note, closerUser)
+ModalCtrl -> Proxy : updateLeadOutcome(leadId, "WON", note, closer)
+activate Proxy
+note right of Proxy : Protection Proxy Security Gate:\ncloser.isCloser() && lead.closerId === closer.id
+Proxy -> Service : updateLeadOutcome(leadId, "WON", note, closer)
 activate Service
 
-Service -> Service : verifyPermissions(lead, closerUser)
-note right of Service : Asserts closerUser.role === 'closer'\nand lead.closerId === closerUser.id
-
-Service -> LeadEntity : updateStatus("WON", note, closerUser)
+Service -> LeadEntity : updateStatus("WON", note, closer)
 activate LeadEntity
-
 create HistoryRecord
-LeadEntity -> HistoryRecord : new HistoryEntry(closerUser, fromStatus=PENDING, toStatus=WON, note)
+LeadEntity -> HistoryRecord : new HistoryEntry(from=PENDING, to=WON, note)
 activate HistoryRecord
-HistoryRecord --> LeadEntity : updateHistory
+HistoryRecord --> LeadEntity : frozen audit entry
 deactivate HistoryRecord
-
-LeadEntity -> LeadEntity : Appends immutable HistoryEntry to history list;\nUpdates status to WON and sets updatedAt timestamp
-LeadEntity --> Service : void
+LeadEntity --> Service : updated lead
 deactivate LeadEntity
 
 Service -> Repo : update(lead)
 activate Repo
-Repo -> LocalStorage : setItem("leadflow_leads", serializedLeads)
-activate LocalStorage
-LocalStorage --> Repo : success
-deactivate LocalStorage
-Repo --> Service : void
+Repo --> Service : void (persisted to localStorage)
 deactivate Repo
 
-Service -> EventBus : emit("lead:updated", lead)
+Service -> EventBus : notifyObservers("lead:updated", lead)
 activate EventBus
-
-EventBus -> DashCtrl : on("lead:updated")
+EventBus -> DashCtrl : update("lead:updated", lead)
 activate DashCtrl
-DashCtrl -> DashCtrl : renderStats() & renderTable()
-DashCtrl -> UI : Increments "Deals Won" KPI & updates table row badge
-DashCtrl --> EventBus : done
+DashCtrl -> UI : Updates "Deals Won" KPI & table badge
 deactivate DashCtrl
+EventBus -> ModalCtrl : update("lead:updated", lead) -> refreshCurrentDetails()
+EventBus -> ToastObs : update("lead:updated", lead)
+activate ToastObs
+ToastObs -> UI : Displays status update toast
+deactivate ToastObs
 EventBus --> Service : done
 deactivate EventBus
 
-Service --> ModalCtrl : lead
+Service --> Proxy : lead
 deactivate Service
-
-ModalCtrl -> ModalCtrl : refreshCurrentDetails()
-ModalCtrl --> UI : Re-renders timeline with new audit entry & Toast.success()
+Proxy --> ModalCtrl : lead
+deactivate Proxy
+ModalCtrl --> UI : Re-renders timeline with new WON entry
 deactivate ModalCtrl
-UI --> Closer : Displays updated audit trail with "WON" status pill
 deactivate UI
 
 @enduml

@@ -1,10 +1,14 @@
 @startuml LFlow_Seq_3_Audit_Inspection
 autonumber
 skinparam monochrome false
-skinparam shadowing true
+skinparam shadowing false
 skinparam roundcorner 8
-skinparam BoxPadding 10
-skinparam ParticipantPadding 10
+skinparam BoxPadding 8
+<style>
+participant {
+  Padding 6
+}
+</style>
 
 skinparam sequence {
   ArrowColor #7C3AED
@@ -20,59 +24,55 @@ title Scenario 3: Closed Feedback Loop — Setter Inspects Immutable Audit Timel
 
 actor "Appointment Setter\n(Sarah Jenkins)" as Setter #EFF6FF
 
-box "Presentation Layer (MVC View & Controllers)" #F8FAFC
+box "Presentation Layer (Controllers & Observers)" #F8FAFC
   participant "Web UI\n(index.html)" as UI
   participant "ModalController" as ModalCtrl
 end box
 
-box "Business Logic & Service Layer" #F0FDF4
-  participant "LeadService" as Service
+box "Service Layer" #F0FDF4
+  participant "UserService" as UserSvc
+  participant "LeadServiceProxy\n(ILeadService)" as Proxy
+  participant "LeadService\n(RealSubject)" as Service
 end box
 
-box "Domain / Model Layer" #FAF5FF
-  participant "Lead\n(Domain Entity)" as LeadEntity
-  participant "HistoryEntry\n(Audit Records)" as HistoryRecord
+box "Domain Model Layer" #FAF5FF
+  participant "Lead & HistoryEntry\n(Frozen Records)" as LeadEntity
 end box
 
-box "Data Persistence Layer" #FFFBEB
+box "Repository Layer" #FFFBEB
   participant "LocalStorageLeadRepository\n(ILeadRepository)" as Repo
-  database "Browser\nlocalStorage" as LocalStorage
 end box
 
-== 3. Closed Feedback Loop: Setter Reviews Deal History ==
-
-Setter -> UI : Switches back to Sarah Jenkins;\nClicks "View Details" on lead
+Setter -> UI : Switches account back to Sarah Jenkins;\nClicks "View Details" on lead
 activate UI
-
 UI -> ModalCtrl : openLeadDetails(leadId)
 activate ModalCtrl
 
-ModalCtrl -> Service : getLeadById(leadId)
+ModalCtrl -> Proxy : getLeadById(leadId)
+activate Proxy
+Proxy -> Service : getLeadById(leadId)
 activate Service
-
 Service -> Repo : getById(leadId)
 activate Repo
-
-Repo -> LocalStorage : getItem("leadflow_leads")
-activate LocalStorage
-LocalStorage --> Repo : serializedLeads
-deactivate LocalStorage
-
-Repo -> LeadEntity : reconstitute with history list
+Repo -> LeadEntity : Lead.fromJSON() reconstitutes Lead\nwith frozen HistoryEntry[] list
 activate LeadEntity
-LeadEntity --> Repo : lead (with complete HistoryEntry list)
+LeadEntity --> Repo : lead
 deactivate LeadEntity
-
 Repo --> Service : lead
 deactivate Repo
-
-Service --> ModalCtrl : lead
+Service --> Proxy : lead
 deactivate Service
+Proxy --> ModalCtrl : lead
+deactivate Proxy
 
-ModalCtrl --> UI : Renders Read-Only View with complete chronological audit history
+ModalCtrl -> UserSvc : getActiveUser()
+activate UserSvc
+UserSvc --> ModalCtrl : setter (canEditOutcome === false)
+deactivate UserSvc
+
+ModalCtrl --> UI : Renders chronological audit timeline &\nread-only Setter feedback banner
 deactivate ModalCtrl
-
-UI --> Setter : Setter reviews timestamped outcome notes and transition (PENDING -> WON)
+UI --> Setter : Setter reviews Closer notes & transition (PENDING -> WON)
 deactivate UI
 
 @enduml
