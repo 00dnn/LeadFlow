@@ -371,13 +371,40 @@ body {
   border: 1px solid transparent;
 }
 
-.status-pending { background: #f6efd9; color: #7a5d0a; }
-.status-contacted { background: #e3ebf3; color: #2c4a68; }
-.status-interested { background: #ece7f1; color: #55396f; }
-.status-follow-up-required { background: #f6e6d9; color: #8a4513; }
-.status-no-answer { background: #ebeae6; color: #5a5952; }
-.status-won { background: #dcebe3; color: #1f5c4a; }
-.status-lost { background: #f3dfdb; color: #8a2f22; }
+.status-pending {
+  background: #f6efd9;
+  color: #7a5d0a;
+}
+
+.status-contacted {
+  background: #e3ebf3;
+  color: #2c4a68;
+}
+
+.status-interested {
+  background: #ece7f1;
+  color: #55396f;
+}
+
+.status-follow-up-required {
+  background: #f6e6d9;
+  color: #8a4513;
+}
+
+.status-no-answer {
+  background: #ebeae6;
+  color: #5a5952;
+}
+
+.status-won {
+  background: #dcebe3;
+  color: #1f5c4a;
+}
+
+.status-lost {
+  background: #f3dfdb;
+  color: #8a2f22;
+}
 
 /* ---------- Modals ---------- */
 .modal-backdrop[hidden] {
@@ -593,9 +620,17 @@ body {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
 }
 
-.toast-success { background: var(--accent); }
-.toast-info { background: var(--ink); }
-.toast-error { background: var(--red); }
+.toast-success {
+  background: var(--accent);
+}
+
+.toast-info {
+  background: var(--ink);
+}
+
+.toast-error {
+  background: var(--red);
+}
 
 .toast-info {
   background: #1e293b;
@@ -613,6 +648,7 @@ body {
   .stat:nth-child(3) {
     border-left: none;
   }
+
   .stat:nth-child(n + 3) {
     border-top: 1px solid var(--line);
   }
@@ -620,6 +656,7 @@ body {
   .form-grid {
     grid-template-columns: 1fr;
   }
+
   .page-head h2 {
     font-size: 1.5rem;
   }
