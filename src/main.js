@@ -9,7 +9,7 @@ import { LeadServiceProxy } from "./services/LeadServiceProxy.js";
 import { EventEmitter } from "./services/Observer.js";
 import { UserService } from "./services/UserService.js";
 
-// Composition Root: wires Observer, Factory Method, Builder (in LeadService), and Protection Proxy.
+// .. Composition Root: wires Observer, Factory Method, Builder (in LeadService), and Protection Proxy.
 const eventEmitter = new EventEmitter();
 const userService = new UserService(eventEmitter);
 
