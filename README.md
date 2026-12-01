@@ -1,291 +1,224 @@
 # LeadFlow — Lead & Appointment Management System
 
-
 ---
 
 ## 1. Project Overview & Scope
 
-**LeadFlow** is an enterprise-modeled, role-oriented lead and appointment management platform designed for sales operations. The system models the collaborative pipeline between front-line **Appointment Setters** (who qualify inbound/outbound prospects and schedule discovery consultations) and **Closers** (account executives who conduct consultations, advance opportunity stages, and document deal outcomes).
+**LeadFlow** is a role-oriented lead and appointment management web application built for **SWEN-383: Software Design Principles and Patterns** (RIT Kosovo · Fall 2026). It models the collaborative sales pipeline between **Appointment Setters** (who qualify prospects, schedule discovery consultations, and assign closers) and **Sales Closers** (who conduct consultations, advance deal stages, and record immutable audit notes).
 
 ```
 ┌─────────────────────────────────┐                             ┌─────────────────────────────────┐
 │       Appointment Setter        │      1. Qualify & Assign    │             Closer              │
-│     (e.g., Sarah Jenkins)       │ ──────────────────────────> │      (e.g., Alex Rivera)        │
+│   (Sarah Jenkins / Maya Patel)  │ ──────────────────────────> │   (Alex Rivera / Jordan Blake)  │
 │ • Intakes prospect data         │                             │ • Conducts consultation         │
 │ • Schedules appointments        │ <────────────────────────── │ • Advances deal status          │
-│ • Inspects live deal history    │     2. Immutable Outcomes   │ • Records consultation notes    │
+│ • Inspects read-only audit log  │     2. Immutable Outcomes   │ • Records consultation notes    │
 └─────────────────────────────────┘                             └─────────────────────────────────┘
 ```
 
 ### Project Milestones
-Developed within the scope of **Software Design Principles and Patterns**, this project follows a multi-phase engineering lifecycle:
-
-- **Part 1 (Current Phase):** System Architecture, Object-Oriented Analysis & Design (OOAD), formal **Structural Class Diagram**, and **Behavioral Sequence Diagrams** incorporating SOLID design principles, GoF patterns, and GRASP guidelines.
-- **Part 2 (Future Phase):** Full-stack client implementation translating these architectural models into code (planned in vanilla ES6+ JavaScript, semantic HTML5, and CSS3).
+- **Part 1 (Completed):** System Architecture, Object-Oriented Analysis & Design (OOAD), Structural Class Diagram, Behavioral Sequence Diagrams, and Design Risk Analysis ([`PDF/SWEN383_P1_Marimangat.pdf`](./PDF/SWEN383_P1_Marimangat.pdf)).
+- **Part 2 (Completed):** Zero-dependency Vanilla ES6+ JavaScript, HTML5, and CSS3 implementation, automated Node.js verification suite, refined UML diagrams matching the codebase, and final design report ([`PDF/SWEN383_P2_Marimangat.pdf`](./PDF/SWEN383_P2_Marimangat.pdf)).
 
 ---
 
-## 2. System Architecture
+## 2. Getting Started
 
-The system is designed around a decoupled, 5-layer architecture ensuring high cohesion, low coupling, and strict compliance with the **Dependency Inversion Principle (DIP)**:
+LeadFlow has **zero external npm dependencies** and no build step. It runs natively on Node.js (`type: "module"`) and in any modern browser.
+
+### Run the Application
+```bash
+npm start
+# or
+node server.js
+```
+Open **http://localhost:3000** in your browser.
+
+### Run Automated Tests
+```bash
+npm test
+# or
+node tests/run-tests.js
+```
+
+### Demo Presentation Flow
+1. Start as **Sarah Jenkins (`SETTER`)**, click **New appointment**, enter prospect details, and assign the appointment to **Alex Rivera**.
+2. Use **Switch account** in the header to switch to **Alex Rivera (`CLOSER`)**, open **View Details** on the lead, change status to `WON`, add consultation notes, and save.
+3. Switch back to **Sarah Jenkins (`SETTER`)** and click **View Details** to inspect the chronological, read-only immutable audit trail (`Pending -> Won`).
+
+---
+
+## 3. System Architecture
+
+The application is structured across four decoupled layers wired together via constructor **Dependency Injection** in [`src/main.js`](./src/main.js):
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                           PRESENTATION LAYER                            │
-│           (Web UI Views, DOM Interface, Semantic Templates)             │
-└────────────────────────────────────┬────────────────────────────────────┘
-                                     │ User Actions & UI Events
-                                     ▼
+│                 PRESENTATION LAYER (index.html, styles.css)             │
+│   ├── AppController            (Shell bootstrapping, account switcher)  │
+│   ├── DashboardController      (Role-scoped KPIs, filtering, table)     │
+│   ├── ModalController          (Intake modal & role-guarded audit view) │
+│   └── ToastObserver            (Transient event/error notifications)    │
+└──────────────┬───────────────────────────────────────────▲──────────────┘
+               │ Calls ILeadService                        │ Observer.update()
+               ▼                                           │
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                            CONTROLLER LAYER                             │
-│   ├── AppController            (Application Lifecycle, Shell, Auth)    │
-│   ├── DashboardController      (KPI Metrics, Reactive Table, Filtering) │
-│   └── ModalController          (Appointment Intake, Outcome Modals)    │
-└──────────────┬───────────────────────────────────────────┬──────────────┘
-               │ Invokes Operations                        │ Listens via Events
-               ▼                                           ▼
-┌─────────────────────────────────────────────────────────────────────────┐
-│                              SERVICE LAYER                              │
-│   ├── LeadService      (Business Rules, Validation, Permissions, Stats) │
-│   ├── UserService      (User Directory, Active Session State)           │
-│   └── EventEmitter     (Observer / Publish-Subscribe Event Bus)         │
+│                             SERVICE LAYER                               │
+│   ├── ILeadService             (Abstract Subject Contract)              │
+│   ├── LeadServiceProxy         (Protection Proxy: role & owner guards)  │
+│   ├── LeadService              (RealSubject: lifecycle & metrics)       │
+│   ├── UserService              (Demo team directory & active session)   │
+│   └── EventEmitter / Observer  (Publish-subscribe event bus)            │
 └──────────────┬──────────────────────────────────────────────────────────┘
-               │ Reads / Persists Domain Entities
+               │ Persists via ILeadRepository (DIP)
                ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                            REPOSITORY LAYER                             │
-│   ├── ILeadRepository            (Abstract Interface Contract - DIP)    │
-│   └── LocalStorageLeadRepository (Concrete Browser Storage Realization) │
+│                      REPOSITORY LAYER (Factory Method)                  │
+│   ├── RepositoryCreator        (Abstract Creator + seed-if-empty flow)  │
+│   ├── LocalStorageRepositoryCreator / LocalStorageLeadRepository        │
+│   └── InMemoryRepositoryCreator     / InMemoryLeadRepository            │
 └──────────────┬──────────────────────────────────────────────────────────┘
                │ Reconstitutes / Serializes
                ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                          DOMAIN / MODEL LAYER                           │
-│   ├── Lead             (Core Aggregate Root: Status, Assignment)       │
-│   ├── HistoryEntry     (Immutable Audit Record Entity)                  │
-│   ├── User             (Actor Identity & Role Capabilities)             │
-│   └── LeadStatus       (Enumeration of Valid Pipeline Stages)           │
+│                           DOMAIN MODEL LAYER                            │
+│   ├── LeadBuilder              (Builder: fluent intake & validation)    │
+│   ├── Lead                     (Aggregate Root: transitions & notes)    │
+│   ├── HistoryEntry             (Object.freeze immutable audit record)   │
+│   ├── User                     (isSetter() / isCloser() capabilities)   │
+│   └── LeadStatus               (Frozen status enum + display labels)    │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 3. UML Modeling Specifications
+## 4. Applied Design Patterns & Principles
 
-The core modeling deliverables are maintained as formal PlantUML models and high-resolution vector diagrams in the [`ProjectDesign/`](./ProjectDesign/) directory.
+### 4.1 Gang of Four (GoF) Design Patterns
 
-The behavioral modeling is provided in two complementary formats:
-1. **Scenario-Specific Sequence Diagrams:** Focused on individual workflows (appointment creation, closer consultation, and audit inspection) with clear participant boundaries.
-2. **Master Comprehensive Sequence Diagram:** An end-to-end overview illustrating the entire pipeline lifecycle in a single unified diagram.
+1. **Builder (Simple Form) — [`LeadBuilder`](./src/models/LeadBuilder.js)**  
+   Replaces a 14-argument telescoping constructor on `Lead`. Accepts the 4 required fields (`customerName`, `phoneNumber`, `setterId`, `closerId`), collects optional fields via fluent methods (`.setEmail()`, `.setServiceInterest()`, `.setAppointment()`, `.setInitialNote()`), and validates all invariants once inside `.build()` before creating the `Lead` and its initial frozen `HistoryEntry`.
 
-| Deliverable | PlantUML Source File | Rendered Vector Output | Scope & Workflow Description |
-| :--- | :--- | :--- | :--- |
-| **Structural Class Diagram** | [`LFlow_Structural_Diagram.puml`](./ProjectDesign/Class%20Diagram/LFlow_Structural_Diagram.puml) | [`LFlow_Structural_Diagram.svg`](./ProjectDesign/Class%20Diagram/LFlow_Structural_Diagram.svg) | Complete static architecture: entities, repositories, services, and controllers |
-| **Scenario 1: Appointment Scheduling** | [`LFlow_Seq_1_Appointment_Creation.puml`](./ProjectDesign/Sequence%20Diagrams/LFlow_Seq_1_Appointment_Creation.puml) | [`LFlow_Seq_1_Appointment_Creation.svg`](./ProjectDesign/Sequence%20Diagrams/LFlow_Seq_1_Appointment_Creation.svg) | Setter workflow: form intake, validation, entity creation, repository save, and event dispatch |
-| **Scenario 2: Consultation & Outcome** | [`LFlow_Seq_2_Closer_Outcome.puml`](./ProjectDesign/Sequence%20Diagrams/LFlow_Seq_2_Closer_Outcome.puml) | [`LFlow_Seq_2_Closer_Outcome.svg`](./ProjectDesign/Sequence%20Diagrams/LFlow_Seq_2_Closer_Outcome.svg) | Closer workflow: role verification gate, state transition (`WON`), and immutable history generation |
-| **Scenario 3: Audit Review Loop** | [`LFlow_Seq_3_Audit_Inspection.puml`](./ProjectDesign/Sequence%20Diagrams/LFlow_Seq_3_Audit_Inspection.puml) | [`LFlow_Seq_3_Audit_Inspection.svg`](./ProjectDesign/Sequence%20Diagrams/LFlow_Seq_3_Audit_Inspection.svg) | Setter feedback loop: read-only access guard and timeline verification |
-| **Master Sequence Diagram (All-in-One)** | [`LFlow_Sequence_Diagram.puml`](./ProjectDesign/Sequence%20Diagrams/LFlow_Sequence_Diagram.puml) | [`LFlow_Sequence_Diagram.svg`](./ProjectDesign/Sequence%20Diagrams/LFlow_Sequence_Diagram.svg) | Full end-to-end lifecycle showing all 3 phases and all actors in a single overview |
+2. **Factory Method — [`RepositoryCreator`](./src/repositories/RepositoryCreator.js), [`ILeadRepository`](./src/repositories/ILeadRepository.js)**  
+   `RepositoryCreator.initializeRepository(seedLeads)` defines the shared seed-if-empty initialization workflow and delegates concrete instantiation (`createRepository()`) to subclasses: [`LocalStorageRepositoryCreator`](./src/repositories/RepositoryCreator.js) (browser persistence) and [`InMemoryRepositoryCreator`](./src/repositories/RepositoryCreator.js) (isolated unit tests). Directly mitigates **Part 1 Risk 2 (Hard-Wired Storage Coupling & DIP)**.
+
+3. **Protection Proxy — [`ILeadService`](./src/services/ILeadService.js), [`LeadServiceProxy`](./src/services/LeadServiceProxy.js), [`LeadService`](./src/services/LeadService.js)**  
+   Both `LeadService` (`RealSubject`) and `LeadServiceProxy` (`Proxy`) share the `ILeadService` contract. `LeadServiceProxy` enforces role and ownership security gates (`setter.isSetter()`, valid `closerId`, `closer.isCloser()`, and `lead.closerId === closer.id`) before forwarding write operations to `LeadService`. Directly mitigates **Part 1 Risk 3 ("God Objects" & Service Class Bloat)**.
+
+4. **Observer — [`Observer` & `EventEmitter`](./src/services/Observer.js), [`src/controllers/`](./src/controllers/)**  
+   `EventEmitter` (`Subject`) validates and notifies registered `Observer` subscribers (`DashboardController`, `ModalController`, `AppController`, `ToastObserver`) via `update(event, data)` on `"lead:created"`, `"lead:updated"`, `"user:switched"`, and `"leads:reset"`. Directly mitigates **Part 1 Risk 1 ("Bloated UI" & Tight Coupling)**.
+
+### 4.2 SOLID & GRASP Compliance
+- **Single Responsibility (SRP):** `LeadServiceProxy` owns authorization, `LeadBuilder` owns validation/assembly, `LeadService` owns lead lifecycle/metrics, `UserService` owns user directory/session, and repositories own serialization.
+- **Open/Closed (OCP):** New storage backends (`IndexedDB`, REST API) or new UI observers can be added by extending `RepositoryCreator`/`ILeadRepository` or `Observer` without modifying existing services or controllers.
+- **Dependency Inversion (DIP) & Injection:** Controllers depend on `ILeadService`, `LeadService` depends on `ILeadRepository`, and single instances are injected in [`src/main.js`](./src/main.js) instead of using global Singletons.
+- **GRASP Information Expert & Creator:** `Lead` owns `updateStatus()` and `addNote()`, creating immutable `HistoryEntry` instances (`Object.freeze(this)`).
 
 ---
 
-### 3.1 Structural Class Diagram
+## 5. UML Diagrams (Refined for Part 2)
 
-The structural class diagram specifies all classes, data attributes, method signatures, visibility modifiers, and associations across the entire architecture.
+All UML sources and rendered SVGs live in [`ProjectDesign/`](./ProjectDesign/):
+
+| Deliverable | PlantUML Source | Rendered Vector SVG | Notes |
+| :--- | :--- | :--- | :--- |
+| **Structural Class Diagram** | [`LFlow_Structural_Diagram.puml`](./ProjectDesign/Class%20Diagram/LFlow_Structural_Diagram.puml) | [`LFlow_Structural_Diagram.svg`](./ProjectDesign/Class%20Diagram/LFlow_Structural_Diagram.svg) | Updated & decluttered 4-layer architecture matching Part 2 code |
+| **Scenario 1: Appointment Creation** | [`LFlow_Seq_1_Appointment_Creation.puml`](./ProjectDesign/Sequence%20Diagrams/LFlow_Seq_1_Appointment_Creation.puml) | [`LFlow_Seq_1_Appointment_Creation.svg`](./ProjectDesign/Sequence%20Diagrams/LFlow_Seq_1_Appointment_Creation.svg) | Updated for `LeadServiceProxy`, `LeadBuilder`, and `ToastObserver` |
+| **Scenario 2: Closer Outcome** | [`LFlow_Seq_2_Closer_Outcome.puml`](./ProjectDesign/Sequence%20Diagrams/LFlow_Seq_2_Closer_Outcome.puml) | [`LFlow_Seq_2_Closer_Outcome.svg`](./ProjectDesign/Sequence%20Diagrams/LFlow_Seq_2_Closer_Outcome.svg) | Updated for Protection Proxy gate, frozen `HistoryEntry`, and Observer refresh |
+| **Scenario 3: Audit Inspection** | [`LFlow_Seq_3_Audit_Inspection.puml`](./ProjectDesign/Sequence%20Diagrams/LFlow_Seq_3_Audit_Inspection.puml) | [`LFlow_Seq_3_Audit_Inspection.svg`](./ProjectDesign/Sequence%20Diagrams/LFlow_Seq_3_Audit_Inspection.svg) | Updated for `LeadServiceProxy.getLeadById()` & read-only Setter guard |
+| **Master Sequence Diagram** | [`LFlow_Sequence_Diagram.puml`](./ProjectDesign/Sequence%20Diagrams/LFlow_Sequence_Diagram.puml) | [`LFlow_Sequence_Diagram.svg`](./ProjectDesign/Sequence%20Diagrams/LFlow_Sequence_Diagram.svg) | Part 1 end-to-end overview |
 
 ![LeadFlow Structural Class Diagram](./ProjectDesign/Class%20Diagram/LFlow_Structural_Diagram.svg)
 
-#### Architectural Breakdown of Modeled Components:
-
-1. **Domain Model Layer:**
-   - **`Lead` (Aggregate Root):** Encapsulates core appointment data (`customerName`, `phoneNumber`, `email`, `serviceInterest`, `appointmentDate`, `appointmentTime`, `setterId`, `closerId`), manages current pipeline status (`LeadStatus`), and owns the audit history list.
-   - **`HistoryEntry` (Entity):** Immutable audit log item capturing every status transition, outcome note, timestamp, author ID, and user role.
-   - **`User` (Entity):** Represents sales team actors with role-checking methods (`isSetter()`, `isCloser()`).
-   - **`LeadStatus` (`<<Enumeration>>`):** Formal lifecycle states (`PENDING`, `CONTACTED`, `INTERESTED`, `FOLLOW_UP_REQUIRED`, `NO_ANSWER`, `WON`, `LOST`).
-
-2. **Repository Layer (Persistence Abstraction):**
-   - **`ILeadRepository` (`<<Interface>>`):** Establishes the persistence contract (`save`, `update`, `getAll`, `getById`, `getByCloserId`, `getBySetterId`, `clearAll`, `saveAll`).
-   - **`LocalStorageLeadRepository`:** Concrete implementation of `ILeadRepository` targeting browser storage. Insulates domain logic from the underlying storage mechanism.
-
-3. **Service Layer (Business Logic & Messaging):**
-   - **`LeadService`:** Enforces domain constraints, validates appointment inputs, asserts closer permissions before status mutations, and compiles operational metrics.
-   - **`UserService`:** Manages user directory, demo profiles, and active session context.
-   - **`EventEmitter` (`<<Observer>>`):** Centralized publish-subscribe bus for decoupled asynchronous event notifications (`lead:created`, `lead:updated`).
-
-4. **Controller Layer (Application Coordination):**
-   - **`AppController`:** Orchestrates top-level application bootstrapping and active user transitions.
-   - **`DashboardController`:** Handles KPI metrics computation, real-time table rendering, and multi-criteria filtering.
-   - **`ModalController`:** Coordinates UI dialogs for appointment scheduling and closer outcome updates.
-
 ---
 
-### 3.2 Behavioral Sequence Diagrams (Modular Scenarios)
+## 6. Domain Rules, Roles & Lead Lifecycle
 
-The behavioral sequence diagrams break down the core workflows into modular, focused interactions.
-
-#### Scenario 1: Appointment Intake, Scheduling & Closer Assignment (Setter Workflow)
-
-This interaction traces an Appointment Setter scheduling a prospective client and assigning them to a Closer. It highlights input validation in `LeadService`, domain entity construction (`HistoryEntry` and `Lead`), persistence via `ILeadRepository`, and decoupled UI refresh via `EventEmitter`.
-
-![Scenario 1: Appointment Scheduling](./ProjectDesign/Sequence%20Diagrams/LFlow_Seq_1_Appointment_Creation.svg)
-
-- **Source File:** [`LFlow_Seq_1_Appointment_Creation.puml`](./ProjectDesign/Sequence%20Diagrams/LFlow_Seq_1_Appointment_Creation.puml)
-- **Key Flow:** Setter submits form → `ModalController` fetches active user → `LeadService.createAppointment()` validates inputs → instantiates initial `HistoryEntry(action="created")` and `Lead(status=PENDING)` → persists via `ILeadRepository.save()` → dispatches `lead:created` event → `DashboardController` refreshes table and KPI counters.
-
----
-
-#### Scenario 2: Closer Consultation, Status Advancement & Audit Recording (Closer Workflow)
-
-This interaction illustrates an assigned Closer conducting a consultation and documenting the outcome (e.g., closing the deal as `WON`). It highlights authorization validation in `LeadService`, state transition rules, and immutable audit appending.
-
-![Scenario 2: Closer Consultation & Outcome](./ProjectDesign/Sequence%20Diagrams/LFlow_Seq_2_Closer_Outcome.svg)
-
-- **Source File:** [`LFlow_Seq_2_Closer_Outcome.puml`](./ProjectDesign/Sequence%20Diagrams/LFlow_Seq_2_Closer_Outcome.puml)
-- **Key Flow:** Closer opens assigned lead → `ModalController` fetches record → Closer selects new status (`WON`) and inputs consultation notes → `LeadService.updateLeadOutcome()` asserts closer role and ID match (security gate) → calls `Lead.updateStatus()` which appends a timestamped `HistoryEntry` → persists updated aggregate via `ILeadRepository.update()` → emits `lead:updated` to increment Deals Won KPIs.
-
----
-
-#### Scenario 3: Closed Feedback Loop — Setter Inspects Immutable Audit Timeline
-
-This scenario demonstrates the closed feedback loop: the Appointment Setter returns to the lead to inspect consultation notes recorded by the Closer.
-
-![Scenario 3: Audit Review Loop](./ProjectDesign/Sequence%20Diagrams/LFlow_Seq_3_Audit_Inspection.svg)
-
-- **Source File:** [`LFlow_Seq_3_Audit_Inspection.puml`](./ProjectDesign/Sequence%20Diagrams/LFlow_Seq_3_Audit_Inspection.puml)
-- **Key Flow:** Setter re-opens lead details → `ModalController` requests lead by ID → repository reconstitutes entity with complete historical timeline → UI renders a read-only view displaying Closer's timestamped notes and status transition (`PENDING → WON`), closing the sales feedback loop.
-
----
-
-### 3.3 Master Comprehensive Sequence Diagram (Unified Architecture)
-
-For an end-to-end view of the architecture, all operational phases are consolidated into a unified master sequence diagram:
-
-![LeadFlow Master Sequence Diagram](./ProjectDesign/Sequence%20Diagrams/LFlow_Sequence_Diagram.svg)
-
-- **PlantUML Source File:** [`LFlow_Sequence_Diagram.puml`](./ProjectDesign/Sequence%20Diagrams/LFlow_Sequence_Diagram.puml)
-- **Vector Output:** [`LFlow_Sequence_Diagram.svg`](./ProjectDesign/Sequence%20Diagrams/LFlow_Sequence_Diagram.svg)
-
----
-
-## 4. Application of SOLID Principles
-
-The system architecture and UML models strictly adhere to the five SOLID principles:
-
-| Principle | Architectural Application in LeadFlow |
-| :--- | :--- |
-| **Single Responsibility Principle (SRP)** | Each class has one well-defined responsibility and reason to change. `LocalStorageLeadRepository` handles persistence only; `LeadService` manages business rules and permissions; `DashboardController` coordinates table and KPI rendering; `Lead` manages its domain state and internal history. |
-| **Open/Closed Principle (OCP)** | Storage access is abstracted behind the `ILeadRepository` contract. Switching to an alternative persistence mechanism (such as `IndexedDB` or a REST API) requires adding a new repository subclass without altering existing service or controller code. |
-| **Liskov Substitution Principle (LSP)** | `LocalStorageLeadRepository` satisfies the full semantic and structural contract defined by `ILeadRepository`. Any consumer requiring `ILeadRepository` can seamlessly consume `LocalStorageLeadRepository` without side effects. |
-| **Interface Segregation Principle (ISP)** | The `ILeadRepository` interface provides a cohesive, role-tailored API (`save`, `update`, `getAll`, `getById`, `getByCloserId`, `getBySetterId`) without burdening consumers with superfluous methods. |
-| **Dependency Inversion Principle (DIP)** | High-level business policies (`LeadService`) depend entirely on the abstraction `ILeadRepository`, rather than on concrete storage implementations. Concrete dependencies are injected during composition. |
-
----
-
-## 5. Design Patterns Modeled
-
-### 5.1 Gang of Four (GoF) Patterns
-
-1. **Repository Pattern (`ILeadRepository`, `LocalStorageLeadRepository`):**  
-   Decouples the domain and service layers from storage technologies, providing an in-memory collection-like interface for domain entities.
-
-2. **Observer / Publish-Subscribe Pattern (`EventEmitter`):**  
-   Provides loosely-coupled, event-driven communication between the service layer and presentation controllers when domain mutations occur.
-
-3. **Model-View-Controller (MVC):**  
-   - **Model:** `Lead`, `User`, and `HistoryEntry` encapsulate business logic, domain invariants, and audit history.
-   - **View:** Declarative HTML templates and visual styling.
-   - **Controller:** `AppController`, `DashboardController`, and `ModalController` coordinate user interaction and delegate to services.
-
-4. **Dependency Injection:**  
-   Services and repositories are instantiated and injected through class constructors, enabling loose coupling and unit testability.
-
-### 5.2 GRASP Guidelines
-
-- **Information Expert:** The `Lead` entity maintains its own status transitions and audit history entries because it holds the requisite state information.
-- **Creator:** The `Lead` entity creates `HistoryEntry` instances during status updates.
-- **Controller:** Dedicated controllers handle incoming UI events before delegating to domain services.
-- **Low Coupling & High Cohesion:** Classes are partitioned along clear boundaries with explicit interfaces.
-
----
-
-## 6. Domain Rules, Roles & State Machine
-
-### 6.1 Role & Permission Matrix
+### Role & Permission Matrix
 
 | Capability / Action | Appointment Setter | Closer |
 | :--- | :---: | :---: |
-| Schedule new prospect appointments | :white_check_mark: | :x: |
-| Assign appointments to Closers | :white_check_mark: | :x: |
-| View submitted appointments | :white_check_mark: (Own leads) | :white_check_mark: (Assigned leads) |
-| Conduct consultations & advance status | :x: | :white_check_mark: |
-| Append consultation notes & outcome logs | :x: | :white_check_mark: |
-| Review immutable audit timeline | :white_check_mark: | :white_check_mark: |
+| Schedule new prospect appointments | Yes | No |
+| Assign appointments to Closers | Yes | No |
+| View pipeline leads | Own submitted leads | Assigned leads |
+| Conduct consultations & advance status | No | Yes (assigned leads only) |
+| Append consultation notes & outcome logs | No | Yes (assigned leads only) |
+| Review immutable audit timeline | Yes (read-only) | Yes |
 
-### 6.2 Lead Status State Machine
-
-```
-             ┌───────────────┐
-             │    PENDING    │ (Initial State on Creation)
-             └───────┬───────┘
-                     │ Closer outreach begins
-                     ▼
-             ┌───────────────┐
-     ┌───────┤   CONTACTED   ├───────┐
-     │       └───────┬───────┘       │
-     ▼               ▼               ▼
-┌─────────┐   ┌─────────────┐   ┌────────────┐
-│   NO    │   │ INTERESTED  │   │ FOLLOW-UP  │
-│ ANSWER  │   └──────┬──────┘   │  REQUIRED  │
-└─────────┘          │          └─────┬──────┘
-                     │ Final Outcome  │
-            ┌────────┴────────┐       │
-            ▼                 ▼       ▼
-      ┌───────────┐     ┌───────────┐ │
-      │    WON    │     │   LOST    ├─┘
-      │ (Success) │     │  (Closed) │
-      └───────────┘     └───────────┘
-```
+### Lead Status Lifecycle (`LeadStatus`)
+`PENDING` → `CONTACTED` → `INTERESTED` / `FOLLOW_UP_REQUIRED` / `NO_ANSWER` → `WON` / `LOST`
 
 ---
 
-## 7. Project Structure
+## 7. Automated Testing ([`tests/run-tests.js`](./tests/run-tests.js))
+
+Running `node tests/run-tests.js` executes 6 automated tests using Node's built-in `node:assert/strict`:
+1. **Builder:** Builds valid `Lead` with initial frozen `HistoryEntry`.
+2. **Builder Validation:** Rejects invalid customer name, phone number, or missing appointment date/time.
+3. **Factory Method:** Verifies `InMemoryRepositoryCreator` and `LocalStorageRepositoryCreator` satisfy `ILeadRepository` and seed empty storage once without duplication.
+4. **Protection Proxy:** Enforces Setter-only appointment creation, Closer-only outcome updates, and assigned-Closer ownership checks.
+5. **Observer:** Notifies multiple `Observer` instances and stops notifying after `removeObserver()`.
+6. **End-to-End Scenarios 1–3:** Setter creates appointment → Closer updates status `PENDING` → `WON` → Setter inspects reconstituted immutable audit trail.
+
+---
+
+## 8. Project Structure
 
 ```
 LeadFlow/
-├── README.md                                # System design specification & architecture documentation
+├── README.md
+├── package.json
+├── server.js                                      # Zero-dependency Node.js static server
+├── index.html                                     # Semantic HTML5 UI & modals
+├── styles.css                                     # Editorial paper/ink stylesheet
 ├── PDF/
-│   └── SWEN383_P1_Marimangat.pdf            # Compiled project design document
-└── ProjectDesign/                           # UML Modeling Deliverables
-    ├── Class Diagram/
-    │   ├── LFlow_Structural_Diagram.puml    # PlantUML Structural Class Diagram source
-    │   └── LFlow_Structural_Diagram.svg     # Rendered Vector Structural Diagram
-    └── Sequence Diagrams/
-        ├── LFlow_Seq_1_Appointment_Creation.puml  # Scenario 1 PUML: Appointment Scheduling (Setter Flow)
-        ├── LFlow_Seq_1_Appointment_Creation.svg   # Scenario 1 Vector SVG
-        ├── LFlow_Seq_2_Closer_Outcome.puml        # Scenario 2 PUML: Consultation & Outcome (Closer Flow)
-        ├── LFlow_Seq_2_Closer_Outcome.svg         # Scenario 2 Vector SVG
-        ├── LFlow_Seq_3_Audit_Inspection.puml      # Scenario 3 PUML: Audit Inspection & Feedback Loop
-        ├── LFlow_Seq_3_Audit_Inspection.svg       # Scenario 3 Vector SVG
-        ├── LFlow_Sequence_Diagram.puml            # Master End-to-End Sequence Diagram source
-        └── LFlow_Sequence_Diagram.svg             # Master End-to-End Vector Sequence Diagram
+│   ├── SWEN383_P1_Marimangat.pdf                  # Part 1 architecture report
+│   └── SWEN383_P2_Marimangat.pdf                  # Part 2 final report
+├── ProjectDesign/
+│   ├── Class Diagram/
+│   │   ├── LFlow_Structural_Diagram.puml
+│   │   └── LFlow_Structural_Diagram.svg
+│   └── Sequence Diagrams/
+│       ├── LFlow_Seq_1_Appointment_Creation.puml/.svg
+│       ├── LFlow_Seq_2_Closer_Outcome.puml/.svg
+│       ├── LFlow_Seq_3_Audit_Inspection.puml/.svg
+│       └── LFlow_Sequence_Diagram.puml/.svg
+├── src/
+│   ├── main.js                                    # Composition root (DI + Observer wiring)
+│   ├── data/
+│   │   └── seedLeads.js                           # Demo pipeline seed data
+│   ├── models/
+│   │   ├── HistoryEntry.js                        # Frozen immutable audit entry
+│   │   ├── Lead.js                                # Lead aggregate root
+│   │   ├── LeadBuilder.js                         # Builder pattern
+│   │   ├── LeadStatus.js                          # Status enum & labels
+│   │   └── User.js                                # User model & role helpers
+│   ├── repositories/
+│   │   ├── ILeadRepository.js                     # Abstract Product (DIP)
+│   │   ├── LocalStorageLeadRepository.js          # ConcreteProduct (browser storage)
+│   │   ├── InMemoryLeadRepository.js              # ConcreteProduct (in-memory/testing)
+│   │   └── RepositoryCreator.js                   # Factory Method Creator & ConcreteCreators
+│   ├── services/
+│   │   ├── ILeadService.js                        # Subject contract for Proxy
+│   │   ├── LeadService.js                         # RealSubject business service
+│   │   ├── LeadServiceProxy.js                    # Protection Proxy (role & ownership checks)
+│   │   ├── Observer.js                            # Observer base class & EventEmitter Subject
+│   │   └── UserService.js                         # Team directory & active user state
+│   └── controllers/
+│       ├── AppController.js                       # Shell lifecycle & account switcher
+│       ├── DashboardController.js                 # KPIs, filtering & leads table
+│       ├── ModalController.js                     # Appointment & audit timeline modals
+│       └── ToastObserver.js                       # Toast notification ConcreteObserver
+└── tests/
+    └── run-tests.js                               # Automated Node test suite
 ```
 
 ---
 
-## 8. Planned Implementation & Technical Roadmap
+## 9. Academic Attribution
 
-While **Part 1** is dedicated to system modeling and architectural design, the diagrams have been constructed to facilitate direct implementation in subsequent phases:
-
-- **Target Architecture:** Pure client-side modular web application using **Vanilla JavaScript (ES6+ Modules)**, **HTML5**, and **CSS3**.
-- **Zero-Dependency Philosophy:** No build steps (no Webpack, Vite, or Babel), no external UI frameworks, and no npm package requirements.
-- **Persistence Strategy:** Concrete browser `localStorage` adapter implementing `ILeadRepository` with JSON hydration and defensive error handling.
-- **Security & Integrity:** Input validation and contextual HTML escaping (XSS prevention) on all user-supplied data.
-- **UI/UX Vision:** A modern SaaS workspace featuring dynamic KPI metrics, a reactive appointment table with search/filtering, and modal-based appointment creation and outcome logging workflows.
-
----
-
-## 9. Academic Attribution & Course Information
-
-- **Project Title:** LeadFlow — Lead & Appointment Management System
-- **Course:** Software Design Principles and Patterns
-- **Milestone:** Part 1 — Structural & Behavioral System Modeling
+- **Project:** LeadFlow — Lead & Appointment Management System
+- **Course:** SWEN-383 · Software Design Principles and Patterns (RIT Kosovo · Fall 2026)
+- **Professor:** Valon Raca
+- **Team Marimangat:** Donat Bojaj · Aron Gorani · Abdelaziz Dabab · Vlerton Bytyqi
 - **Repository:** [https://github.com/00dnn/LeadFlow](https://github.com/00dnn/LeadFlow)
