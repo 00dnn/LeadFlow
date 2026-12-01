@@ -113,7 +113,7 @@ test("Protection Proxy enforces role and ownership rules", () => {
   const emitter = new EventEmitter();
   const userService = new UserService(emitter);
   const repo = new InMemoryRepositoryCreator().createRepository();
-  const realService = new LeadService(repo, userService, emitter);
+  const realService = new LeadService(repo, emitter);
   const proxy = new LeadServiceProxy(realService, userService);
 
   const sarah = userService.getUserById("setter-1");
@@ -198,7 +198,7 @@ test("End-to-End Scenarios 1-3: Setter creates -> Closer closes WON -> Setter in
   const userService = new UserService(emitter);
   const mockStorage = createMockStorage();
   const repo = new LocalStorageRepositoryCreator("e2e_leads", mockStorage).initializeRepository();
-  const proxy = new LeadServiceProxy(new LeadService(repo, userService, emitter), userService);
+  const proxy = new LeadServiceProxy(new LeadService(repo, emitter), userService);
 
   const sarah = userService.getUserById("setter-1");
   const alex = userService.getUserById("closer-1");

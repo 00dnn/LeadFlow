@@ -8,10 +8,9 @@ import { ILeadService } from "./ILeadService.js";
  * Authorization checks are handled externally by LeadServiceProxy.
  */
 export class LeadService extends ILeadService {
-  constructor(repository, userService, eventEmitter) {
+  constructor(repository, eventEmitter) {
     super();
     this.repository = repository;
-    this.userService = userService;
     this.eventEmitter = eventEmitter;
   }
 

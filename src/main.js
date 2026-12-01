@@ -16,7 +16,7 @@ const userService = new UserService(eventEmitter);
 const repositoryCreator = new LocalStorageRepositoryCreator("leadflow_leads");
 const leadRepository = repositoryCreator.initializeRepository(createSeedLeads(userService));
 
-const realLeadService = new LeadService(leadRepository, userService, eventEmitter);
+const realLeadService = new LeadService(leadRepository, eventEmitter);
 const leadService = new LeadServiceProxy(realLeadService, userService);
 
 const toastObserver = new ToastObserver(document.getElementById("toast-container"));

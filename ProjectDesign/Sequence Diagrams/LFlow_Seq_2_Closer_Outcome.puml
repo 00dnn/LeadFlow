@@ -79,6 +79,10 @@ deactivate UserSvc
 
 ModalCtrl -> Proxy : updateLeadOutcome(leadId, "WON", note, closer)
 activate Proxy
+Proxy -> Service : getLeadById(leadId)
+activate Service
+Service --> Proxy : lead
+deactivate Service
 note right of Proxy : Protection Proxy Security Gate:\ncloser.isCloser() && lead.closerId === closer.id
 Proxy -> Service : updateLeadOutcome(leadId, "WON", note, closer)
 activate Service
@@ -104,7 +108,7 @@ EventBus -> DashCtrl : update("lead:updated", lead)
 activate DashCtrl
 DashCtrl -> UI : Updates "Deals Won" KPI & table badge
 deactivate DashCtrl
-EventBus -> ModalCtrl : update("lead:updated", lead) -> refreshCurrentDetails()
+EventBus -> ModalCtrl : update("lead:updated", lead)
 EventBus -> ToastObs : update("lead:updated", lead)
 activate ToastObs
 ToastObs -> UI : Displays status update toast

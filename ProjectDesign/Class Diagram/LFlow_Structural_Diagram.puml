@@ -50,6 +50,7 @@ package "Presentation Layer (Controllers & Observers)" #F8FAFC {
   class ModalController {
     - leadService: ILeadService
     - userService: UserService
+    - toastObserver: ToastObserver
     - currentLeadId: String
     + openCreateModal(): void
     + openLeadDetails(id: String): void
@@ -58,14 +59,14 @@ package "Presentation Layer (Controllers & Observers)" #F8FAFC {
 }
 
 package "Service Layer (Protection Proxy & Observer Bus)" #F0FDF4 {
-  class EventEmitter <<Subject>> {
+  class EventEmitter <<Observer Subject>> {
     - observers: Observer[]
     + addObserver(o: Observer): void
     + removeObserver(o: Observer): void
     + notifyObservers(event, data): void
   }
 
-  abstract class ILeadService <<Subject>> {
+  abstract class ILeadService <<Proxy Subject>> {
     + {abstract} createAppointment(data, setter): Lead
     + {abstract} updateLeadOutcome(id, status, note, closer): Lead
     + {abstract} getLeadsForCloser(closerId): Lead[]
@@ -86,7 +87,7 @@ package "Service Layer (Protection Proxy & Observer Bus)" #F0FDF4 {
   }
 
   class LeadServiceProxy <<Protection Proxy>> {
-    - realService: ILeadService
+    - realService: LeadService
     - userService: UserService
     + createAppointment(data, setter): Lead
     + updateLeadOutcome(id, status, note, closer): Lead
@@ -113,6 +114,7 @@ package "Repository Layer (Factory Method & DIP)" #FFFBEB {
 
   class LocalStorageRepositoryCreator <<ConcreteCreator>> {
     - storageKey: String
+    - storage: Storage
     + createRepository(): ILeadRepository
   }
 
@@ -206,31 +208,38 @@ package "Domain Model Layer (Builder & Entities)" #FAF5FF {
   }
 }
 
-' 1. Presentation Layer (Observer + ToastObserver on left; Controllers on center-right)
+' 1. Presentation Layer (Observer on far-left; Controllers center-right; ToastObserver under ModalController)
 Observer <|-down- ToastObserver
 Observer <|-down- AppController
 Observer <|-down- DashboardController
 Observer <|-down- ModalController
 
 Observer -[hidden]right-> AppController
-ToastObserver -[hidden]right-> DashboardController
+ToastObserver -[hidden]right-> ModalController
+ModalController -[hidden]right-> DashboardController
 AppController -down-> DashboardController
 AppController -down-> ModalController
+ModalController -left-> ToastObserver : errors
 
 DashboardController -down-> ILeadService
 AppController -down-> ILeadService
 ModalController -down-> ILeadService
+AppController -down-> UserService
+DashboardController -down-> UserService
+ModalController -down-> UserService
 
-' 2. Service Layer (Rank 1: EventEmitter | ILeadService | UserService; Rank 2: LeadService | LeadServiceProxy)
-EventEmitter "1" o-up-> "0..*" Observer : notifies
+' Keep EventEmitter on far-left under Observer; UserService on right
 EventEmitter -[hidden]right-> ILeadService
 ILeadService -[hidden]right-> UserService
 
+' 2. Service Layer (Rank 1: EventEmitter | ILeadService | UserService; Rank 2: LeadService | LeadServiceProxy)
+Observer "0..*" <-down-o "1" EventEmitter : notifies
 ILeadService <|-down- LeadService
 ILeadService <|-down- LeadServiceProxy
 LeadService -[hidden]right-> LeadServiceProxy
 LeadServiceProxy o-left-> LeadService : wraps
 LeadService -up-> EventEmitter : emits
+UserService -down-> EventEmitter : emits
 LeadServiceProxy -up-> UserService : verifies role
 
 ' 3. Service -> Repository & Domain
@@ -239,10 +248,14 @@ LeadService .down.> LeadBuilder : uses
 
 ' 4. Repository Layer (Factory Method)
 RepositoryCreator .right.> ILeadRepository : <<creates>>
-RepositoryCreator <|-down- LocalStorageRepositoryCreator
 RepositoryCreator <|-down- InMemoryRepositoryCreator
+RepositoryCreator <|-down- LocalStorageRepositoryCreator
 ILeadRepository <|-down- LocalStorageLeadRepository
 ILeadRepository <|-down- InMemoryLeadRepository
+InMemoryRepositoryCreator -[hidden]right-> LocalStorageRepositoryCreator
+LocalStorageLeadRepository -[hidden]right-> InMemoryLeadRepository
+LocalStorageRepositoryCreator .right.> LocalStorageLeadRepository : <<creates>>
+InMemoryRepositoryCreator ..> InMemoryLeadRepository : <<creates>>
 
 ' Keep Domain Model Layer strictly below Repository Layer
 LocalStorageLeadRepository -[hidden]down-> Lead
@@ -250,8 +263,9 @@ LocalStorageLeadRepository -[hidden]down-> Lead
 ' 5. Domain Model Layer (Lead at center, LeadBuilder right of Lead, HistoryEntry & LeadStatus below Lead)
 ILeadRepository .down.> Lead : persists
 Lead <.right. LeadBuilder : <<builds>>
-Lead "1" *-down- "1..*" HistoryEntry : audit trail
+Lead "1" *-down-> "1..*" HistoryEntry : audit trail
 Lead -down-> LeadStatus : status
+HistoryEntry -right-> LeadStatus : transitions
 LeadBuilder -[hidden]right-> User
 UserService "1" -down-> "0..*" User : manages
 
