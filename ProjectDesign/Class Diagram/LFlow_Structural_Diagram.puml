@@ -5,15 +5,25 @@ skinparam shadowing false
 skinparam roundcorner 8
 skinparam packageStyle rectangle
 skinparam packageTitleAlignment left
-skinparam nodesep 24
-skinparam ranksep 34
+skinparam linetype polyline
+skinparam nodesep 46
+skinparam ranksep 56
 skinparam classFontSize 12
 skinparam classAttributeFontSize 11
+skinparam legendBackgroundColor #F8FAFC
+skinparam legendBorderColor #CBD5E1
+skinparam legendFontSize 10
 skinparam class {
   BackgroundColor White
   ArrowColor #2563EB
   BorderColor #3B82F6
 }
+
+<style>
+package {
+  Padding 12
+}
+</style>
 
 hide empty members
 
@@ -208,65 +218,69 @@ package "Domain Model Layer (Builder & Entities)" #FAF5FF {
   }
 }
 
-' 1. Presentation Layer (Observer on far-left; Controllers center-right; ToastObserver under ModalController)
-Observer <|-down- ToastObserver
-Observer <|-down- AppController
-Observer <|-down- DashboardController
-Observer <|-down- ModalController
+' 1. Presentation Layer (Rank 1: AppController | Observer; Rank 2: ToastObserver | ModalController | DashboardController)
+Observer <|-down[#64748B]- ToastObserver
+Observer <|-down[#64748B]- ModalController
+Observer <|-down[#64748B]- AppController
+Observer <|-down[#64748B]- DashboardController
 
-Observer -[hidden]right-> AppController
+AppController -[hidden]right-> Observer
 ToastObserver -[hidden]right-> ModalController
 ModalController -[hidden]right-> DashboardController
-AppController -down-> DashboardController
-AppController -down-> ModalController
-ModalController -left-> ToastObserver : errors
+AppController "1" -down[#2563EB]-> "1" ModalController
+AppController "1" -down[#2563EB]-> "1" DashboardController
+ModalController "1" -left[#2563EB]-> "1" ToastObserver : errors
 
-DashboardController -down-> ILeadService
-AppController -down-> ILeadService
-ModalController -down-> ILeadService
-AppController -down-> UserService
-DashboardController -down-> UserService
-ModalController -down-> UserService
+ModalController -down[#2563EB]-> "1" ILeadService
+AppController -down[#2563EB]-> "1" ILeadService
+DashboardController -down[#2563EB]-> "1" ILeadService
+ModalController -down[#D97706]-> "1" UserService
+AppController -down[#D97706]-> "1" UserService
+DashboardController -down[#D97706]-> "1" UserService
 
-' Keep EventEmitter on far-left under Observer; UserService on right
-EventEmitter -[hidden]right-> ILeadService
-ILeadService -[hidden]right-> UserService
+' 2. Service Layer (Rank 1: ILeadService | EventEmitter | UserService; Rank 2: LeadService | LeadServiceProxy)
+ILeadService -[hidden]right-> EventEmitter
+EventEmitter -[hidden]right-> UserService
 
-' 2. Service Layer (Rank 1: EventEmitter | ILeadService | UserService; Rank 2: LeadService | LeadServiceProxy)
-Observer "0..*" <-down-o "1" EventEmitter : notifies
-ILeadService <|-down- LeadService
-ILeadService <|-down- LeadServiceProxy
+EventEmitter "1" o-up[#16A34A]-> "0..*" Observer : notifies
+ILeadService <|-down[#64748B]- LeadService
+ILeadService <|-down[#64748B]- LeadServiceProxy
 LeadService -[hidden]right-> LeadServiceProxy
-LeadServiceProxy o-left-> LeadService : wraps
-LeadService -up-> EventEmitter : emits
-UserService -down-> EventEmitter : emits
-LeadServiceProxy -up-> UserService : verifies role
+LeadServiceProxy "1" o-left[#2563EB]-> "1" LeadService : wraps
+LeadService "1" -up[#16A34A]-> "1" EventEmitter : emits
+UserService "1" -left[#16A34A]-> "0..1" EventEmitter : emits
+LeadServiceProxy "1" -up[#D97706]-> "1" UserService : verifies role
 
 ' 3. Service -> Repository & Domain
-LeadService -down-> ILeadRepository : DIP
-LeadService .down.> LeadBuilder : uses
+LeadService "1" -down[#2563EB]-> "1" ILeadRepository : DIP
+LeadService .down[#7C3AED].> LeadBuilder : uses
 
 ' 4. Repository Layer (Factory Method)
-RepositoryCreator .right.> ILeadRepository : <<creates>>
-RepositoryCreator <|-down- InMemoryRepositoryCreator
-RepositoryCreator <|-down- LocalStorageRepositoryCreator
-ILeadRepository <|-down- LocalStorageLeadRepository
-ILeadRepository <|-down- InMemoryLeadRepository
+RepositoryCreator .right[#7C3AED].> ILeadRepository : <<creates>>
+RepositoryCreator <|-down[#64748B]- InMemoryRepositoryCreator
+RepositoryCreator <|-down[#64748B]- LocalStorageRepositoryCreator
+ILeadRepository <|-down[#64748B]- LocalStorageLeadRepository
+ILeadRepository <|-down[#64748B]- InMemoryLeadRepository
 InMemoryRepositoryCreator -[hidden]right-> LocalStorageRepositoryCreator
+LocalStorageRepositoryCreator -[hidden]right-> LocalStorageLeadRepository
 LocalStorageLeadRepository -[hidden]right-> InMemoryLeadRepository
-LocalStorageRepositoryCreator .right.> LocalStorageLeadRepository : <<creates>>
-InMemoryRepositoryCreator ..> InMemoryLeadRepository : <<creates>>
+LocalStorageRepositoryCreator .right[#7C3AED].> LocalStorageLeadRepository : <<creates>>
+InMemoryRepositoryCreator .right[#7C3AED].> InMemoryLeadRepository : <<creates>>
 
 ' Keep Domain Model Layer strictly below Repository Layer
 LocalStorageLeadRepository -[hidden]down-> Lead
 
 ' 5. Domain Model Layer (Lead at center, LeadBuilder right of Lead, HistoryEntry & LeadStatus below Lead)
-ILeadRepository .down.> Lead : persists
-Lead <.right. LeadBuilder : <<builds>>
-Lead "1" *-down-> "1..*" HistoryEntry : audit trail
-Lead -down-> LeadStatus : status
-HistoryEntry -right-> LeadStatus : transitions
+ILeadRepository .down[#7C3AED].> Lead : persists
+Lead <.right[#7C3AED]. LeadBuilder : <<builds>>
+Lead "1" *-down[#2563EB]-> "1..*" HistoryEntry : audit trail
+Lead "0..*" -down[#2563EB]-> "1" LeadStatus : status
+HistoryEntry "0..*" -right[#2563EB]-> "1..2" LeadStatus
 LeadBuilder -[hidden]right-> User
-UserService "1" -down-> "0..*" User : manages
+UserService "1" -down[#D97706]-> "1..*" User : manages
+
+legend bottom
+  <color:#64748B><b>--|></b> Inheritance</color>  |  <color:#2563EB><b>--></b> Core / Proxy / Lead</color>  |  <color:#16A34A><b>o--></b> Observer Events</color>  |  <color:#D97706><b>--></b> User / Role</color>  |  <color:#7C3AED><b>..></b> Creates / Uses / Persists</color>
+end legend
 
 @enduml
